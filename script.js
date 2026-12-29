@@ -3,9 +3,12 @@
   const ctx = canvas.getContext("2d");
 
   const hudLevel = document.getElementById("hud-level");
+  const hudScore = document.getElementById("hud-score");
+  const hudTimer = document.getElementById("hud-timer");
   const hudFill = document.getElementById("hud-fill");
   const hudTarget = document.getElementById("hud-target");
-  const hudStability = document.getElementById("hud-stability");
+  const hudObjectives = document.getElementById("hud-objectives");
+  const hudWarning = document.getElementById("hud-warning");
 
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlay-title");
@@ -23,9 +26,9 @@
   const LEVELS = [
     {
       id: 1,
-      name: "Level 1: Steady Drizzle",
+      name: "Level 1: Calm Water Flow",
       description:
-        "A gentle monsoon drizzle feeds the upper basin. Balance the intake and drain valves to hold the clepsydra at 65% (±5%) for 5 seconds.",
+        "A calm hillside paddy irrigation area with 1 water channel and 1 collection vessel. Regulate the intake gate to hold the vessel at 65% (±5%) for 5 seconds.",
       baseRainRate: 14,
       gustAmplitude: 2,
       gustPeriod: 8,
@@ -78,6 +81,8 @@
     drainOpen: 0.2, // 0..1
     stabilityTimer: 0,
     elapsed: 0,
+    score: 0,
+    completedObjectives: 0,
     raindrops: [],
     splashes: [],
     lastTime: 0,
@@ -136,9 +141,17 @@
   function updateHUD() {
     const lvl = LEVELS[state.levelIndex];
     hudLevel.textContent = `${lvl.id} / ${LEVELS.length}`;
-    hudFill.textContent = `${state.clepsydraLevel.toFixed(1)}%`;
-    hudTarget.textContent = `${lvl.targetPercent}% (±${lvl.tolerance}%)`;
-    hudStability.textContent = `${state.stabilityTimer.toFixed(1)}s / ${lvl.holdDuration.toFixed(1)}s`;
+    hudScore.textContent = Math.floor(state.score).toString();
+    hudTimer.textContent = `${state.elapsed.toFixed(1)}s`;
+    hudFill.textContent = `${state.basinLevel.toFixed(0)}% / ${state.clepsydraLevel.toFixed(1)}%`;
+    hudTarget.textContent = `${lvl.targetPercent}% (${state.stabilityTimer.toFixed(1)}/${lvl.holdDuration.toFixed(0)}s)`;
+    hudObjectives.textContent = `${state.completedObjectives} / ${LEVELS.length}`;
+
+    if (state.clepsydraLevel >= 85 || state.basinLevel >= 90) {
+      hudWarning.classList.remove("hidden");
+    } else {
+      hudWarning.classList.add("hidden");
+    }
   }
 
   function update(dt) {
@@ -181,8 +194,12 @@
     const diff = Math.abs(state.clepsydraLevel - lvl.targetPercent);
     if (diff <= lvl.tolerance) {
       state.stabilityTimer += dt;
+      state.score += 25 * dt;
       if (state.stabilityTimer >= lvl.holdDuration) {
         state.running = false;
+        state.completedObjectives = Math.max(state.completedObjectives, state.levelIndex + 1);
+        state.score += 250 * lvl.id;
+        updateHUD();
         if (state.levelIndex < LEVELS.length - 1) {
           const nextIdx = state.levelIndex + 1;
           showOverlay(
@@ -257,25 +274,36 @@
     // 4. Rocks & boulders along hillside and banks
     drawRocks();
 
-    // 5. Flowing water channels
-    drawWaterChannels();
+    const lvl = LEVELS[state.levelIndex];
 
-    // 6. Water vessels (Upper Catchbasin & Clepsydra Vessel)
-    const basinX = 120;
-    const basinY = 90;
-    const basinW = 200;
-    const basinH = 110;
-    drawVessel(basinX, basinY, basinW, basinH, state.basinLevel, "Upper Catchbasin", "#b8863b");
-    drawVesselMeter(basinX - 26, basinY, basinH, state.basinLevel, null, 0);
+    // 5. Flowing water channels
+    drawWaterChannels(lvl.id);
+
+    // 6. Water vessels (Level 1: 1 collection vessel; Levels 2-3: Upper Catchbasin + Clepsydra Vessel)
+    if (lvl.id > 1) {
+      const basinX = 120;
+      const basinY = 90;
+      const basinW = 200;
+      const basinH = 110;
+      drawVessel(basinX, basinY, basinW, basinH, state.basinLevel, "Upper Catchbasin", "#b8863b");
+      drawVesselMeter(basinX - 26, basinY, basinH, state.basinLevel, null, 0);
+    }
 
     const clepX = 370;
     const clepY = 240;
     const clepW = 230;
     const clepH = 235;
-    drawVessel(clepX, clepY, clepW, clepH, state.clepsydraLevel, "Clepsydra Vessel", "#c49a45");
+    drawVessel(
+      clepX,
+      clepY,
+      clepW,
+      clepH,
+      state.clepsydraLevel,
+      lvl.id === 1 ? "Collection Vessel" : "Clepsydra Vessel",
+      "#c49a45"
+    );
 
     // Target band on Clepsydra
-    const lvl = LEVELS[state.levelIndex];
     drawVesselMeter(clepX - 26, clepY, clepH, state.clepsydraLevel, lvl.targetPercent, lvl.tolerance);
     const targetY = clepY + clepH - (lvl.targetPercent / 100) * clepH;
     const bandHalf = (lvl.tolerance / 100) * clepH;
@@ -421,29 +449,31 @@
     }
   }
 
-  function drawWaterChannels() {
-    // Stone-lined intake channel from Upper Catchbasin to Clepsydra
+  function drawWaterChannels(levelId) {
+    // Stone-lined intake channel feeding the collection vessel
     ctx.strokeStyle = "#5c4a35";
     ctx.lineWidth = 14;
     ctx.lineJoin = "round";
     ctx.beginPath();
-    ctx.moveTo(320, 178);
+    ctx.moveTo(levelId === 1 ? 140 : 320, 178);
     ctx.lineTo(445, 178);
     ctx.lineTo(445, 240);
     ctx.stroke();
 
     // Flowing intake water
-    if (state.intakeOpen > 0.02 && state.basinLevel > 1) {
+    if (state.intakeOpen > 0.02 && (levelId === 1 || state.basinLevel > 1)) {
       ctx.strokeStyle = `rgba(56, 189, 248, ${0.4 + state.intakeOpen * 0.55})`;
       ctx.lineWidth = 3 + state.intakeOpen * 6;
       ctx.beginPath();
-      ctx.moveTo(320, 178);
+      ctx.moveTo(levelId === 1 ? 140 : 320, 178);
       ctx.lineTo(445, 178);
       ctx.lineTo(445, 248);
       ctx.stroke();
     }
 
-    // Drain channel from Clepsydra out to lower terrace
+    if (levelId === 1) return;
+
+    // Drain channel from Clepsydra out to lower terrace (Levels 2-3)
     ctx.strokeStyle = "#5c4a35";
     ctx.lineWidth = 12;
     ctx.beginPath();
