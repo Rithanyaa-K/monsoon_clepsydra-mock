@@ -209,11 +209,11 @@
 
     // Upper basin / Vessel A dynamics
     if (lvl.id === 2) {
-      // Twin Challenge: Intake Gate fills Vessel A (clepsydraLevel), Gate B fills Vessel B (basinLevel)
-      const flowA = state.intakeOpen * 26;
-      const flowB = state.drainOpen * 28;
-      state.clepsydraLevel = Math.max(0, state.clepsydraLevel + (flowA - 6) * dt * 0.45);
-      state.basinLevel = Math.max(0, state.basinLevel + (flowB - 7) * dt * 0.45);
+      // Twin Challenge: slightly faster flow speed; manage both vessels without overflow
+      const flowA = state.intakeOpen * 30;
+      const flowB = state.drainOpen * 32;
+      state.clepsydraLevel = Math.max(0, state.clepsydraLevel + (flowA - 6) * dt * 0.58);
+      state.basinLevel = Math.max(0, state.basinLevel + (flowB - 7) * dt * 0.58);
       if (state.clepsydraLevel >= 100 || state.basinLevel >= 100) {
         state.clepsydraLevel = Math.min(100, state.clepsydraLevel);
         state.basinLevel = Math.min(100, state.basinLevel);
