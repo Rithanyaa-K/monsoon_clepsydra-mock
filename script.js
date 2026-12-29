@@ -266,6 +266,7 @@
     const basinW = 200;
     const basinH = 110;
     drawVessel(basinX, basinY, basinW, basinH, state.basinLevel, "Upper Catchbasin", "#b8863b");
+    drawVesselMeter(basinX - 26, basinY, basinH, state.basinLevel, null, 0);
 
     const clepX = 370;
     const clepY = 240;
@@ -275,6 +276,7 @@
 
     // Target band on Clepsydra
     const lvl = LEVELS[state.levelIndex];
+    drawVesselMeter(clepX - 26, clepY, clepH, state.clepsydraLevel, lvl.targetPercent, lvl.tolerance);
     const targetY = clepY + clepH - (lvl.targetPercent / 100) * clepH;
     const bandHalf = (lvl.tolerance / 100) * clepH;
 
@@ -569,6 +571,75 @@
     ctx.fillStyle = "#e6eef8";
     ctx.font = "600 13px Segoe UI, sans-serif";
     ctx.fillText(`${label} (${fillPercent.toFixed(0)}%)`, x, y - 10);
+  }
+
+  function drawVesselMeter(x, y, h, currentPercent, targetPercent, tolerance) {
+    const w = 14;
+
+    // Meter background track
+    ctx.fillStyle = "rgba(10, 18, 30, 0.85)";
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = "rgba(147, 167, 194, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, y, w, h);
+
+    // Determine colorful indicator for current level
+    let barColor = "#38bdf8"; // sky blue default
+    if (targetPercent !== null) {
+      const diff = Math.abs(currentPercent - targetPercent);
+      if (diff <= tolerance) {
+        barColor = "#34d399"; // emerald green (on target)
+      } else if (currentPercent > 90) {
+        barColor = "#ef4444"; // red (danger/overflow)
+      } else if (currentPercent > targetPercent) {
+        barColor = "#f59e0b"; // amber (above target)
+      }
+    } else {
+      if (currentPercent > 90) barColor = "#ef4444";
+      else if (currentPercent > 75) barColor = "#f59e0b";
+    }
+
+    // Current level fill bar
+    const fillH = Math.max(0, Math.min(1, currentPercent / 100)) * (h - 2);
+    ctx.fillStyle = barColor;
+    ctx.fillRect(x + 2, y + h - 1 - fillH, w - 4, fillH);
+
+    // Graduation ticks
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+    ctx.lineWidth = 1;
+    for (let pct = 25; pct < 100; pct += 25) {
+      const ty = y + h - (pct / 100) * h;
+      ctx.beginPath();
+      ctx.moveTo(x + 2, ty);
+      ctx.lineTo(x + w - 2, ty);
+      ctx.stroke();
+    }
+
+    // Target level indicator (if applicable)
+    if (targetPercent !== null) {
+      const targetY = y + h - (targetPercent / 100) * h;
+      const bandHalf = (tolerance / 100) * h;
+
+      ctx.fillStyle = "rgba(52, 211, 153, 0.35)";
+      ctx.fillRect(x - 2, targetY - bandHalf, w + 4, bandHalf * 2);
+
+      ctx.strokeStyle = "#fde047";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x - 4, targetY);
+      ctx.lineTo(x + w + 4, targetY);
+      ctx.stroke();
+    }
+
+    // Current level pointer triangle
+    const curY = y + h - (currentPercent / 100) * h;
+    ctx.fillStyle = barColor;
+    ctx.beginPath();
+    ctx.moveTo(x - 2, curY);
+    ctx.lineTo(x - 8, curY - 4);
+    ctx.lineTo(x - 8, curY + 4);
+    ctx.closePath();
+    ctx.fill();
   }
 
   function loop(timestamp) {
