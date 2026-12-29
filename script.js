@@ -140,7 +140,44 @@
     };
   }
 
+  // Web Audio API Rain & Water Sound Engine (zero external assets)
+  let audioCtx = null;
+  let rainGain = null;
+
+  function startRainAudio() {
+    if (audioCtx) {
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      return;
+    }
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
+    audioCtx = new AudioContext();
+    const bufferSize = audioCtx.sampleRate * 2;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * 0.25;
+    }
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+    noise.loop = true;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = 950;
+    filter.Q.value = 0.7;
+
+    rainGain = audioCtx.createGain();
+    rainGain.gain.value = 0.08;
+
+    noise.connect(filter);
+    filter.connect(rainGain);
+    rainGain.connect(audioCtx.destination);
+    noise.start();
+  }
+
   function startLevel(index) {
+    startRainAudio();
     loadLevel(index);
     state.running = true;
   }
@@ -314,9 +351,13 @@
         } else {
           showOverlay(
             "All 3 Levels Mastered!",
-            "You successfully calibrated the G0798 Monsoon Clepsydra across all three monsoon stages.",
+            `You successfully calibrated the G0798 Monsoon Clepsydra across all three monsoon stages. Final Score: ${Math.floor(state.score)}`,
             "Play Again (Level 1)",
-            () => startLevel(0)
+            () => {
+              state.score = 0;
+              state.completedObjectives = 0;
+              startLevel(0);
+            }
           );
         }
         return;
@@ -1141,7 +1182,8 @@
   loadLevel(0);
   showOverlay(
     "G0798: Monsoon Clepsydra",
-    LEVELS[0].description,
+    "Controls: Drag sluice gates or use W/S (Gate A), A/D (Gate B), Q/E (Spillway), M/N (Mirrors), Space (Pause), R (Restart). " +
+      LEVELS[0].description,
     "Start Level 1",
     () => startLevel(0)
   );
