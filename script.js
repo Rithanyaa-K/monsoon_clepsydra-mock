@@ -57,14 +57,14 @@
     },
     {
       id: 3,
-      name: "Level 3: Cloudburst & Silt",
+      name: "Level 3: Monsoon Flood Control",
       description:
-        "Heavy cloudbursts and silt-slowed drainage! Hold the clepsydra at 80% (±3.5%) for 7 seconds to complete the monsoon cycle.",
+        "A dramatic monsoon storm! Manage 3 water channels, 3 vessels, and multiple sluice gates. Hold the Clepsydra at 80% (±4%) for 7 seconds without overflowing.",
       baseRainRate: 28,
       gustAmplitude: 16,
       gustPeriod: 4.2,
       targetPercent: 80,
-      tolerance: 3.5,
+      tolerance: 4,
       holdDuration: 7.0,
       drainEfficiency: 0.72,
       initialBasin: 60,
@@ -355,11 +355,18 @@
 
     // 1. Monsoon sky & distant misty hills
     const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    skyGrad.addColorStop(0, "#0b1628");
-    skyGrad.addColorStop(0.45, "#172a42");
+    const isStorm = LEVELS[state.levelIndex].id === 3;
+    skyGrad.addColorStop(0, isStorm ? "#060d18" : "#0b1628");
+    skyGrad.addColorStop(0.45, isStorm ? "#101e33" : "#172a42");
     skyGrad.addColorStop(1, "#122429");
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Subtle lightning flash in Level 3
+    if (isStorm && Math.sin(state.elapsed * 3.7) > 0.96) {
+      ctx.fillStyle = "rgba(186, 230, 253, 0.14)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
 
     drawClouds();
     drawDistantHills();
@@ -394,6 +401,13 @@
         const basinH = 110;
         drawVessel(basinX, basinY, basinW, basinH, state.basinLevel, "Upper Catchbasin", "#b8863b");
         drawVesselMeter(basinX - 26, basinY, basinH, state.basinLevel, null, 0);
+      }
+
+      if (lvl.id === 3) {
+        // 3rd Vessel: Flood Spillway Vessel
+        const spillLevel = state.mirrorSpillway ? Math.min(100, state.basinLevel * 0.75) : 15;
+        drawVessel(710, 270, 145, 140, spillLevel, "Spillway Vessel", "#b8863b");
+        drawVesselMeter(686, 270, 140, spillLevel, null, 0);
       }
 
       const clepX = 370;
@@ -437,6 +451,9 @@
     } else {
       drawSluiceGate(345, 162, state.intakeOpen, "Intake Gate", state.hoverTarget === "intake" || state.dragTarget === "intake");
       drawSluiceGate(635, 442, state.drainOpen, "Drain Gate", state.hoverTarget === "drain" || state.dragTarget === "drain");
+      if (lvl.id === 3) {
+        drawSluiceGate(670, 250, state.mirrorSpillway ? 0.9 : 0.1, "Spillway Gate", false);
+      }
     }
 
     // 8. Rotating Mirror Panel & Mirror Switches
@@ -721,6 +738,27 @@
       ctx.moveTo(600, 455);
       ctx.lineTo(765, 455);
       ctx.stroke();
+    }
+
+    if (levelId === 3) {
+      // 3rd Water Channel: Spillway overflow channel from Upper Catchbasin to Spillway Vessel
+      ctx.strokeStyle = "#5c4a35";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(320, 120);
+      ctx.lineTo(780, 120);
+      ctx.lineTo(780, 270);
+      ctx.stroke();
+
+      if (state.mirrorSpillway && state.basinLevel > 5) {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(320, 120);
+        ctx.lineTo(780, 120);
+        ctx.lineTo(780, 275);
+        ctx.stroke();
+      }
     }
   }
 
