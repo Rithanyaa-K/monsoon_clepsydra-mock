@@ -83,6 +83,9 @@
     elapsed: 0,
     score: 0,
     completedObjectives: 0,
+    unlockedLevel: 1,
+    successAnimTimer: 0,
+    celebrationParticles: [],
     raindrops: [],
     splashes: [],
     lastTime: 0,
@@ -154,7 +157,44 @@
     }
   }
 
+  function triggerLevel1Success() {
+    state.successAnimTimer = 1.6;
+    state.celebrationParticles = Array.from({ length: 36 }, () => ({
+      x: 485 + (Math.random() - 0.5) * 140,
+      y: 340 + (Math.random() - 0.5) * 80,
+      vx: (Math.random() - 0.3) * 160,
+      vy: -60 - Math.random() * 120,
+      r: 3 + Math.random() * 4,
+      color: Math.random() < 0.5 ? "#34d399" : "#fde047",
+      alpha: 1,
+    }));
+  }
+
   function update(dt) {
+    if (state.successAnimTimer > 0) {
+      state.successAnimTimer -= dt;
+      for (const p of state.celebrationParticles) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 180 * dt;
+        p.alpha = Math.max(0, state.successAnimTimer / 1.6);
+      }
+      if (state.successAnimTimer <= 0) {
+        state.running = false;
+        state.unlockedLevel = Math.max(state.unlockedLevel, 2);
+        state.completedObjectives = Math.max(state.completedObjectives, 1);
+        state.score += 250;
+        updateHUD();
+        showOverlay(
+          "Level 1 Complete — Level 2 Unlocked!",
+          LEVELS[1].description,
+          "Start Level 2",
+          () => startLevel(1)
+        );
+      }
+      return;
+    }
+
     if (!state.running || state.paused) return;
 
     const lvl = LEVELS[state.levelIndex];
@@ -203,18 +243,8 @@
       if (diff <= lvl.tolerance && intakeStopped && drainOpened) {
         state.stabilityTimer += dt;
         state.score += 30 * dt;
-        if (state.stabilityTimer >= 1.5) {
-          state.running = false;
-          state.completedObjectives = Math.max(state.completedObjectives, 1);
-          state.score += 250;
-          updateHUD();
-          const nextIdx = 1;
-          showOverlay(
-            `${lvl.name} Complete!`,
-            LEVELS[nextIdx].description,
-            `Start Level 2`,
-            () => startLevel(nextIdx)
-          );
+        if (state.stabilityTimer >= 1.2) {
+          triggerLevel1Success();
           return;
         }
       } else {
@@ -380,6 +410,29 @@
     // 9. Foreground rain & water splashes
     drawRainLayer(1, "rgba(125, 211, 252, 0.38)");
     drawSplashes();
+
+    // 10. Level 1 Success Animation
+    if (state.successAnimTimer > 0) {
+      for (const p of state.celebrationParticles) {
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.fillStyle = "rgba(11, 22, 38, 0.85)";
+      ctx.fillRect(260, 190, 380, 54);
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(260, 190, 380, 54);
+      ctx.fillStyle = "#fde047";
+      ctx.font = "700 18px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("LEVEL 1 COMPLETE! LEVEL 2 UNLOCKED", 450, 223);
+      ctx.textAlign = "left";
+    }
   }
 
   function drawClouds() {
