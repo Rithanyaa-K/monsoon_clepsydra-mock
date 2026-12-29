@@ -92,6 +92,7 @@
     lastTime: 0,
     mirrorValve: false,
     mirrorSpillway: false,
+    mirrorAngleDeg: 0,
     showMeterDetails: true,
     dragTarget: null,
     hoverTarget: null,
@@ -444,7 +445,8 @@
       drawSluiceGate(635, 442, state.drainOpen, "Drain Gate", state.hoverTarget === "drain" || state.dragTarget === "drain");
     }
 
-    // 8. Mirror Switches & Water Meter Readout
+    // 8. Rotating Mirror Panel & Mirror Switches
+    drawMirrorPanel(385, 178, state.mirrorAngleDeg);
     drawMirrorSwitch(720, 120, state.mirrorValve, "Mirror Valve [M]", state.hoverTarget === "mirrorValve");
     drawMirrorSwitch(720, 180, state.mirrorSpillway, "Spillway Mirror [N]", state.hoverTarget === "mirrorSpillway");
     drawWaterMeterBadge(370, 240, 230);
@@ -751,6 +753,33 @@
     ctx.fillText(label, x - 26, y - 28);
   }
 
+  function drawMirrorPanel(x, y, angleDeg) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate((angleDeg * Math.PI) / 180);
+
+    // Brass frame
+    ctx.fillStyle = "#c49a45";
+    ctx.fillRect(-22, -5, 44, 10);
+
+    // Reflective mirror surface
+    ctx.fillStyle = "#bae6fd";
+    ctx.fillRect(-18, -3, 36, 4);
+    ctx.restore();
+
+    // Redirected water stream when rotated to 45-degree odd multiples
+    if ((angleDeg / 45) % 2 === 1) {
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(x - 15, y);
+      ctx.lineTo(x + 45, y + 36);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
   function drawMirrorSwitch(x, y, isOn, label, hovered) {
     ctx.fillStyle = hovered ? "rgba(30, 58, 95, 0.9)" : "rgba(15, 28, 46, 0.85)";
     ctx.strokeStyle = isOn ? "#34d399" : "#c49a45";
@@ -971,9 +1000,11 @@
       state.dragTarget = hit;
     } else if (hit === "mirrorValve") {
       state.mirrorValve = !state.mirrorValve;
+      state.mirrorAngleDeg = (state.mirrorAngleDeg + 45) % 360;
       if (state.mirrorValve) setDrain(1 - state.intakeOpen, true);
     } else if (hit === "mirrorSpillway") {
       state.mirrorSpillway = !state.mirrorSpillway;
+      state.mirrorAngleDeg = (state.mirrorAngleDeg + 45) % 360;
     } else if (hit === "waterMeter") {
       state.showMeterDetails = !state.showMeterDetails;
     }
@@ -1013,9 +1044,11 @@
       setDrain(state.drainOpen - step);
     } else if (e.key === "m" || e.key === "M") {
       state.mirrorValve = !state.mirrorValve;
+      state.mirrorAngleDeg = (state.mirrorAngleDeg + 45) % 360;
       if (state.mirrorValve) setDrain(1 - state.intakeOpen, true);
     } else if (e.key === "n" || e.key === "N") {
       state.mirrorSpillway = !state.mirrorSpillway;
+      state.mirrorAngleDeg = (state.mirrorAngleDeg + 45) % 360;
     } else if (e.key === " " || e.key === "p" || e.key === "P") {
       if (state.running) {
         e.preventDefault();
