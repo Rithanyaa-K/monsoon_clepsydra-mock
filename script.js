@@ -159,11 +159,12 @@
     }
   }
 
-  function triggerLevel1Success() {
+  function triggerLevelSuccess(levelId) {
+    state.successAnimLevel = levelId;
     state.successAnimTimer = 1.6;
-    state.celebrationParticles = Array.from({ length: 36 }, () => ({
-      x: 485 + (Math.random() - 0.5) * 140,
-      y: 340 + (Math.random() - 0.5) * 80,
+    state.celebrationParticles = Array.from({ length: 40 }, () => ({
+      x: 450 + (Math.random() - 0.5) * 260,
+      y: 340 + (Math.random() - 0.5) * 90,
       vx: (Math.random() - 0.3) * 160,
       vy: -60 - Math.random() * 120,
       r: 3 + Math.random() * 4,
@@ -183,15 +184,17 @@
       }
       if (state.successAnimTimer <= 0) {
         state.running = false;
-        state.unlockedLevel = Math.max(state.unlockedLevel, 2);
-        state.completedObjectives = Math.max(state.completedObjectives, 1);
-        state.score += 250;
+        const completedId = state.successAnimLevel || 1;
+        const nextIdx = completedId;
+        state.unlockedLevel = Math.max(state.unlockedLevel, completedId + 1);
+        state.completedObjectives = Math.max(state.completedObjectives, completedId);
+        state.score += 250 * completedId;
         updateHUD();
         showOverlay(
-          "Level 1 Complete — Level 2 Unlocked!",
-          LEVELS[1].description,
-          "Start Level 2",
-          () => startLevel(1)
+          `Level ${completedId} Complete — Level ${completedId + 1} Unlocked!`,
+          LEVELS[nextIdx].description,
+          `Start Level ${completedId + 1}`,
+          () => startLevel(nextIdx)
         );
       }
       return;
@@ -229,21 +232,12 @@
 
       const diffA = Math.abs(state.clepsydraLevel - lvl.targetPercent);
       const diffB = Math.abs(state.basinLevel - lvl.targetPercentB);
-      if (diffA <= lvl.tolerance && diffB <= lvl.tolerance) {
+      const bothGatesOpen = state.intakeOpen >= 0.35 && state.drainOpen >= 0.35;
+      if (diffA <= lvl.tolerance && diffB <= lvl.tolerance && bothGatesOpen) {
         state.stabilityTimer += dt;
         state.score += 30 * dt;
-        if (state.stabilityTimer >= lvl.holdDuration) {
-          state.running = false;
-          state.unlockedLevel = Math.max(state.unlockedLevel, 3);
-          state.completedObjectives = Math.max(state.completedObjectives, 2);
-          state.score += 500;
-          updateHUD();
-          showOverlay(
-            "Level 2 Complete — Level 3 Unlocked!",
-            LEVELS[2].description,
-            "Start Level 3",
-            () => startLevel(2)
-          );
+        if (state.stabilityTimer >= 1.2) {
+          triggerLevelSuccess(2);
           return;
         }
       } else {
@@ -291,7 +285,7 @@
         state.stabilityTimer += dt;
         state.score += 30 * dt;
         if (state.stabilityTimer >= 1.2) {
-          triggerLevel1Success();
+          triggerLevelSuccess(1);
           return;
         }
       } else {
@@ -490,7 +484,8 @@
       ctx.fillStyle = "#fde047";
       ctx.font = "700 18px Segoe UI, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("LEVEL 1 COMPLETE! LEVEL 2 UNLOCKED", 450, 223);
+      const doneId = state.successAnimLevel || 1;
+      ctx.fillText(`LEVEL ${doneId} COMPLETE! LEVEL ${doneId + 1} UNLOCKED`, 450, 223);
       ctx.textAlign = "left";
     }
   }
