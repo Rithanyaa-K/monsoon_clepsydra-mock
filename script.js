@@ -196,7 +196,31 @@
 
     // Target stability check
     const diff = Math.abs(state.clepsydraLevel - lvl.targetPercent);
-    if (diff <= lvl.tolerance) {
+    if (lvl.id === 1) {
+      // Phase 8: Level 1 Target Challenge — stop intake at target, then open drain gate to release
+      const intakeStopped = state.intakeOpen <= 0.05;
+      const drainOpened = state.drainOpen >= 0.35;
+      if (diff <= lvl.tolerance && intakeStopped && drainOpened) {
+        state.stabilityTimer += dt;
+        state.score += 30 * dt;
+        if (state.stabilityTimer >= 1.5) {
+          state.running = false;
+          state.completedObjectives = Math.max(state.completedObjectives, 1);
+          state.score += 250;
+          updateHUD();
+          const nextIdx = 1;
+          showOverlay(
+            `${lvl.name} Complete!`,
+            LEVELS[nextIdx].description,
+            `Start Level 2`,
+            () => startLevel(nextIdx)
+          );
+          return;
+        }
+      } else {
+        state.stabilityTimer = Math.max(0, state.stabilityTimer - dt * 0.6);
+      }
+    } else if (diff <= lvl.tolerance) {
       state.stabilityTimer += dt;
       state.score += 25 * dt;
       if (state.stabilityTimer >= lvl.holdDuration) {
@@ -336,6 +360,22 @@
     drawMirrorSwitch(720, 120, state.mirrorValve, "Mirror Valve [M]", state.hoverTarget === "mirrorValve");
     drawMirrorSwitch(720, 180, state.mirrorSpillway, "Spillway Mirror [N]", state.hoverTarget === "mirrorSpillway");
     drawWaterMeterBadge(370, 240, 230);
+
+    if (lvl.id === 1) {
+      const diff = Math.abs(state.clepsydraLevel - lvl.targetPercent);
+      let hint = "1. Fill to 65% & stop Intake Gate";
+      if (diff <= lvl.tolerance && state.intakeOpen <= 0.05) {
+        hint = state.drainOpen >= 0.35 ? "Releasing to next terrace..." : "2. Open Drain Gate to release!";
+      }
+      ctx.fillStyle = "rgba(11, 22, 38, 0.85)";
+      ctx.fillRect(370, 488, 230, 28);
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(370, 488, 230, 28);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.font = "600 12px Segoe UI, sans-serif";
+      ctx.fillText(hint, 382, 506);
+    }
 
     // 9. Foreground rain & water splashes
     drawRainLayer(1, "rgba(125, 211, 252, 0.38)");
@@ -496,7 +536,25 @@
       }
     }
 
-    if (levelId === 1) return;
+    if (levelId === 1) {
+      // Drain channel for releasing water into the next terrace
+      ctx.strokeStyle = "#5c4a35";
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(600, 455);
+      ctx.lineTo(750, 455);
+      ctx.stroke();
+
+      if (state.drainOpen > 0.02 && state.clepsydraLevel > 1) {
+        ctx.strokeStyle = `rgba(56, 189, 248, ${0.4 + state.drainOpen * 0.55})`;
+        ctx.lineWidth = 3 + state.drainOpen * 5;
+        ctx.beginPath();
+        ctx.moveTo(600, 455);
+        ctx.lineTo(765, 455);
+        ctx.stroke();
+      }
+      return;
+    }
 
     // Drain channel from Clepsydra out to lower terrace (Levels 2-3)
     ctx.strokeStyle = "#5c4a35";
