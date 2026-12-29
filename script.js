@@ -83,11 +83,19 @@
   };
 
   function initRain() {
-    state.raindrops = Array.from({ length: 110 }, () => ({
+    state.raindrops = Array.from({ length: 160 }, () => ({
       x: Math.random() * canvas.width,
       y: Math.random() * canvas.height,
-      len: 10 + Math.random() * 14,
-      speed: 320 + Math.random() * 220,
+      len: 12 + Math.random() * 16,
+      speed: 340 + Math.random() * 240,
+      layer: Math.random() < 0.35 ? 0 : 1, // 0 = background, 1 = foreground
+    }));
+    state.splashes = Array.from({ length: 24 }, () => ({
+      x: Math.random() * canvas.width,
+      y: 220 + Math.random() * (canvas.height - 230),
+      r: Math.random() * 6,
+      maxR: 6 + Math.random() * 6,
+      alpha: Math.random(),
     }));
   }
 
@@ -190,17 +198,29 @@
       state.stabilityTimer = Math.max(0, state.stabilityTimer - dt * 0.6);
     }
 
-    // Update rain particles
+    // Update rain particles & splashes
     const rainFactor = rainInflow / 20;
     for (const drop of state.raindrops) {
-      drop.y += drop.speed * rainFactor * dt;
-      drop.x -= 45 * dt;
+      const layerSpeed = drop.layer === 0 ? 0.72 : 1.05;
+      drop.y += drop.speed * rainFactor * layerSpeed * dt;
+      drop.x -= 55 * dt;
       if (drop.y > canvas.height) {
         drop.y = -drop.len;
-        drop.x = Math.random() * (canvas.width + 60);
+        drop.x = Math.random() * (canvas.width + 80);
       }
       if (drop.x < 0) {
         drop.x = canvas.width;
+      }
+    }
+
+    for (const s of state.splashes) {
+      s.r += 18 * rainFactor * dt;
+      s.alpha -= 1.6 * dt;
+      if (s.alpha <= 0 || s.r >= s.maxR) {
+        s.x = Math.random() * canvas.width;
+        s.y = 210 + Math.random() * (canvas.height - 220);
+        s.r = 1;
+        s.alpha = 0.75;
       }
     }
 
@@ -210,63 +230,48 @@
   function draw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Sky gradient
+    // 1. Monsoon sky & distant misty hills
     const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    skyGrad.addColorStop(0, "#0b1526");
-    skyGrad.addColorStop(1, "#13233b");
+    skyGrad.addColorStop(0, "#0b1628");
+    skyGrad.addColorStop(0.45, "#172a42");
+    skyGrad.addColorStop(1, "#122429");
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Raindrops
-    ctx.strokeStyle = "rgba(125, 211, 252, 0.35)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    for (const drop of state.raindrops) {
-      ctx.moveTo(drop.x, drop.y);
-      ctx.lineTo(drop.x - 4, drop.y + drop.len);
-    }
-    ctx.stroke();
+    drawClouds();
+    drawDistantHills();
 
-    // Upper Catchment Basin
-    const basinX = 130;
-    const basinY = 70;
-    const basinW = 220;
-    const basinH = 120;
-    drawVessel(basinX, basinY, basinW, basinH, state.basinLevel, "Upper Catchbasin");
+    // 2. Background rain layer
+    drawRainLayer(0, "rgba(148, 210, 245, 0.2)");
 
-    // Pipe from basin to clepsydra
-    ctx.strokeStyle = "#8a6d3b";
-    ctx.lineWidth = 12;
-    ctx.beginPath();
-    ctx.moveTo(basinX + basinW, basinY + basinH - 22);
-    ctx.lineTo(440, basinY + basinH - 22);
-    ctx.lineTo(440, 235);
-    ctx.stroke();
+    // 3. Hillside paddy field with green terraces
+    drawPaddyTerraces();
 
-    // Water stream in pipe proportional to intake
-    if (state.intakeOpen > 0.02 && state.basinLevel > 1) {
-      ctx.strokeStyle = `rgba(56, 189, 248, ${0.35 + state.intakeOpen * 0.65})`;
-      ctx.lineWidth = 2 + state.intakeOpen * 6;
-      ctx.beginPath();
-      ctx.moveTo(basinX + basinW, basinY + basinH - 22);
-      ctx.lineTo(440, basinY + basinH - 22);
-      ctx.lineTo(440, 250);
-      ctx.stroke();
-    }
+    // 4. Rocks & boulders along hillside and banks
+    drawRocks();
 
-    // Lower Clepsydra Vessel
-    const clepX = 360;
-    const clepY = 235;
-    const clepW = 240;
-    const clepH = 240;
-    drawVessel(clepX, clepY, clepW, clepH, state.clepsydraLevel, "Clepsydra Vessel");
+    // 5. Flowing water channels
+    drawWaterChannels();
+
+    // 6. Water vessels (Upper Catchbasin & Clepsydra Vessel)
+    const basinX = 120;
+    const basinY = 90;
+    const basinW = 200;
+    const basinH = 110;
+    drawVessel(basinX, basinY, basinW, basinH, state.basinLevel, "Upper Catchbasin", "#b8863b");
+
+    const clepX = 370;
+    const clepY = 240;
+    const clepW = 230;
+    const clepH = 235;
+    drawVessel(clepX, clepY, clepW, clepH, state.clepsydraLevel, "Clepsydra Vessel", "#c49a45");
 
     // Target band on Clepsydra
     const lvl = LEVELS[state.levelIndex];
     const targetY = clepY + clepH - (lvl.targetPercent / 100) * clepH;
     const bandHalf = (lvl.tolerance / 100) * clepH;
 
-    ctx.fillStyle = "rgba(52, 211, 153, 0.2)";
+    ctx.fillStyle = "rgba(52, 211, 153, 0.22)";
     ctx.fillRect(clepX + 4, targetY - bandHalf, clepW - 8, bandHalf * 2);
 
     ctx.strokeStyle = "#34d399";
@@ -278,39 +283,230 @@
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.fillStyle = "#34d399";
-    ctx.font = "12px Segoe UI, sans-serif";
+    ctx.fillStyle = "#6ee7b7";
+    ctx.font = "600 12px Segoe UI, sans-serif";
     ctx.fillText(`Target ${lvl.targetPercent}%`, clepX + clepW + 10, targetY + 4);
 
-    // Drain pipe
-    ctx.strokeStyle = "#8a6d3b";
-    ctx.lineWidth = 10;
+    // 7. Wooden sluice gates (visually respond to valve sliders)
+    drawSluiceGate(345, 162, state.intakeOpen, "Intake Gate");
+    drawSluiceGate(635, 442, state.drainOpen, "Drain Gate");
+
+    // 8. Foreground rain & water splashes
+    drawRainLayer(1, "rgba(125, 211, 252, 0.38)");
+    drawSplashes();
+  }
+
+  function drawClouds() {
+    ctx.fillStyle = "rgba(18, 32, 52, 0.65)";
+    const drift = (state.elapsed * 8) % (canvas.width + 260);
+    const clouds = [
+      { x: 140, y: 42, r: 44 },
+      { x: 380, y: 30, r: 52 },
+      { x: 680, y: 48, r: 46 },
+    ];
+    for (const c of clouds) {
+      const cx = ((c.x + drift) % (canvas.width + 260)) - 130;
+      ctx.beginPath();
+      ctx.arc(cx, c.y, c.r, 0, Math.PI * 2);
+      ctx.arc(cx + 36, c.y + 6, c.r * 0.78, 0, Math.PI * 2);
+      ctx.arc(cx - 34, c.y + 8, c.r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawDistantHills() {
+    ctx.fillStyle = "#142b33";
     ctx.beginPath();
-    ctx.moveTo(clepX + clepW, clepY + clepH - 20);
-    ctx.lineTo(720, clepY + clepH - 20);
+    ctx.moveTo(0, 210);
+    ctx.quadraticCurveTo(180, 125, 360, 185);
+    ctx.quadraticCurveTo(560, 110, 740, 175);
+    ctx.quadraticCurveTo(830, 150, 900, 180);
+    ctx.lineTo(900, 540);
+    ctx.lineTo(0, 540);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#18363a";
+    ctx.beginPath();
+    ctx.moveTo(0, 240);
+    ctx.quadraticCurveTo(220, 170, 440, 225);
+    ctx.quadraticCurveTo(680, 175, 900, 230);
+    ctx.lineTo(900, 540);
+    ctx.lineTo(0, 540);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawPaddyTerraces() {
+    const terraces = [
+      { y: 210, h: 65, color: "#1f4d3a", bund: "#3b2f24" },
+      { y: 265, h: 70, color: "#255c43", bund: "#463729" },
+      { y: 325, h: 75, color: "#2a694b", bund: "#4f3e2e" },
+      { y: 390, h: 80, color: "#23573f", bund: "#3f3225" },
+      { y: 460, h: 85, color: "#1c4633", bund: "#33281e" },
+    ];
+
+    terraces.forEach((t, idx) => {
+      // Terrace water-logged paddy surface
+      ctx.fillStyle = t.color;
+      ctx.beginPath();
+      ctx.moveTo(0, t.y);
+      ctx.quadraticCurveTo(300, t.y - 16 + idx * 3, 620, t.y + 8);
+      ctx.quadraticCurveTo(780, t.y + 18, 900, t.y + 6);
+      ctx.lineTo(900, t.y + t.h);
+      ctx.lineTo(0, t.y + t.h);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle water sheen on paddy
+      ctx.fillStyle = "rgba(56, 189, 248, 0.08)";
+      ctx.fillRect(0, t.y + 8, canvas.width, t.h * 0.45);
+
+      // Earthen terrace bund (wall)
+      ctx.strokeStyle = t.bund;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(0, t.y);
+      ctx.quadraticCurveTo(300, t.y - 16 + idx * 3, 620, t.y + 8);
+      ctx.quadraticCurveTo(780, t.y + 18, 900, t.y + 6);
+      ctx.stroke();
+
+      // Swaying rice stalks
+      const sway = Math.sin(state.elapsed * 2.4 + idx) * 2.5;
+      ctx.strokeStyle = "#4ade80";
+      ctx.lineWidth = 1.4;
+      for (let rx = 25 + idx * 11; rx < canvas.width - 20; rx += 34) {
+        if (rx > 350 && rx < 615 && t.y >= 230) continue; // keep clear behind clepsydra
+        const ry = t.y + 24 + (rx % 13);
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx + sway, ry - 12);
+        ctx.stroke();
+      }
+    });
+  }
+
+  function drawRocks() {
+    const rocks = [
+      { x: 65, y: 198, rx: 22, ry: 14, c: "#4b5563" },
+      { x: 92, y: 204, rx: 14, ry: 10, c: "#6b7280" },
+      { x: 335, y: 215, rx: 18, ry: 11, c: "#4b5563" },
+      { x: 645, y: 472, rx: 24, ry: 13, c: "#374151" },
+      { x: 785, y: 465, rx: 20, ry: 12, c: "#4b5563" },
+      { x: 815, y: 474, rx: 13, ry: 9, c: "#6b7280" },
+    ];
+    for (const r of rocks) {
+      ctx.fillStyle = r.c;
+      ctx.beginPath();
+      ctx.ellipse(r.x, r.y, r.rx, r.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(74, 222, 128, 0.25)";
+      ctx.beginPath();
+      ctx.ellipse(r.x - 3, r.y - 4, r.rx * 0.6, r.ry * 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawWaterChannels() {
+    // Stone-lined intake channel from Upper Catchbasin to Clepsydra
+    ctx.strokeStyle = "#5c4a35";
+    ctx.lineWidth = 14;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(320, 178);
+    ctx.lineTo(445, 178);
+    ctx.lineTo(445, 240);
+    ctx.stroke();
+
+    // Flowing intake water
+    if (state.intakeOpen > 0.02 && state.basinLevel > 1) {
+      ctx.strokeStyle = `rgba(56, 189, 248, ${0.4 + state.intakeOpen * 0.55})`;
+      ctx.lineWidth = 3 + state.intakeOpen * 6;
+      ctx.beginPath();
+      ctx.moveTo(320, 178);
+      ctx.lineTo(445, 178);
+      ctx.lineTo(445, 248);
+      ctx.stroke();
+    }
+
+    // Drain channel from Clepsydra out to lower terrace
+    ctx.strokeStyle = "#5c4a35";
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.moveTo(600, 455);
+    ctx.lineTo(750, 455);
     ctx.stroke();
 
     if (state.drainOpen > 0.02 && state.clepsydraLevel > 1) {
-      ctx.strokeStyle = `rgba(56, 189, 248, ${0.35 + state.drainOpen * 0.65})`;
-      ctx.lineWidth = 2 + state.drainOpen * 5;
+      ctx.strokeStyle = `rgba(56, 189, 248, ${0.4 + state.drainOpen * 0.55})`;
+      ctx.lineWidth = 3 + state.drainOpen * 5;
       ctx.beginPath();
-      ctx.moveTo(clepX + clepW, clepY + clepH - 20);
-      ctx.lineTo(735, clepY + clepH - 20);
+      ctx.moveTo(600, 455);
+      ctx.lineTo(765, 455);
       ctx.stroke();
     }
   }
 
-  function drawVessel(x, y, w, h, fillPercent, label) {
+  function drawSluiceGate(x, y, openAmount, label) {
+    // Wooden posts
+    ctx.fillStyle = "#6b4423";
+    ctx.fillRect(x - 10, y - 18, 6, 36);
+    ctx.fillRect(x + 4, y - 18, 6, 36);
+    ctx.fillRect(x - 12, y - 22, 24, 5);
+
+    // Movable wooden gate board (raises as openAmount increases)
+    const lift = openAmount * 18;
+    ctx.fillStyle = "#925e33";
+    ctx.fillRect(x - 5, y - 8 - lift, 10, 24);
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    ctx.fillText(label, x - 26, y - 28);
+  }
+
+  function drawRainLayer(layer, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = layer === 0 ? 1 : 1.6;
+    ctx.beginPath();
+    for (const drop of state.raindrops) {
+      if (drop.layer !== layer) continue;
+      ctx.moveTo(drop.x, drop.y);
+      ctx.lineTo(drop.x - 5, drop.y + drop.len);
+    }
+    ctx.stroke();
+  }
+
+  function drawSplashes() {
+    for (const s of state.splashes) {
+      ctx.strokeStyle = `rgba(186, 230, 253, ${s.alpha * 0.5})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y, s.r, s.r * 0.45, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  function drawVessel(x, y, w, h, fillPercent, label, rimColor) {
+    // Semi-transparent vessel backing
+    ctx.fillStyle = "rgba(10, 18, 30, 0.55)";
+    ctx.fillRect(x, y, w, h);
+
     // Water fill
     const fillH = (fillPercent / 100) * (h - 8);
     const waterGrad = ctx.createLinearGradient(0, y + h - fillH, 0, y + h);
-    waterGrad.addColorStop(0, "rgba(56, 189, 248, 0.8)");
-    waterGrad.addColorStop(1, "rgba(14, 116, 144, 0.92)");
+    waterGrad.addColorStop(0, "rgba(56, 189, 248, 0.85)");
+    waterGrad.addColorStop(1, "rgba(14, 116, 144, 0.94)");
     ctx.fillStyle = waterGrad;
     ctx.fillRect(x + 4, y + h - 4 - fillH, w - 8, fillH);
 
+    // Meniscus highlight
+    if (fillH > 2) {
+      ctx.fillStyle = "rgba(186, 230, 253, 0.6)";
+      ctx.fillRect(x + 4, y + h - 4 - fillH, w - 8, 2);
+    }
+
     // Vessel frame
-    ctx.strokeStyle = "#c49a45";
+    ctx.strokeStyle = rimColor;
     ctx.lineWidth = 4;
     ctx.strokeRect(x, y, w, h);
 
