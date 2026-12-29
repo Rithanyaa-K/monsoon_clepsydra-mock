@@ -205,9 +205,10 @@
     const lvl = LEVELS[state.levelIndex];
     state.elapsed += dt;
 
-    // Monsoon rain intensity with periodic gusts
+    // Monsoon rain intensity with periodic gusts & gradual monsoon ramp
     const gust = Math.sin((state.elapsed * Math.PI * 2) / lvl.gustPeriod) * lvl.gustAmplitude;
-    const rawRainInflow = Math.max(4, lvl.baseRainRate + gust);
+    const monsoonRamp = Math.min(18, state.elapsed * 0.45);
+    const rawRainInflow = Math.max(4, lvl.baseRainRate + monsoonRamp + gust);
     const rainInflow = state.mirrorSpillway ? rawRainInflow * 0.65 : rawRainInflow;
 
     // Upper basin / Vessel A dynamics
@@ -884,16 +885,24 @@
     ctx.fillStyle = waterGrad;
     ctx.fillRect(x + 4, y + h - 4 - fillH, w - 8, fillH);
 
-    // Meniscus highlight
+    // Meniscus highlight & moving surface wave
     if (fillH > 2) {
+      const wave = Math.sin(state.elapsed * 4 + x) * 1.5;
       ctx.fillStyle = "rgba(186, 230, 253, 0.6)";
-      ctx.fillRect(x + 4, y + h - 4 - fillH, w - 8, 2);
+      ctx.fillRect(x + 4, y + h - 4 - fillH + wave, w - 8, 2);
     }
 
-    // Vessel frame
-    ctx.strokeStyle = rimColor;
-    ctx.lineWidth = 4;
+    // Vessel frame (pulses red when near overflow >= 85%)
+    const isNearOverflow = fillPercent >= 85;
+    ctx.strokeStyle = isNearOverflow && Math.sin(state.elapsed * 10) > 0 ? "#ef4444" : rimColor;
+    ctx.lineWidth = isNearOverflow ? 5 : 4;
     ctx.strokeRect(x, y, w, h);
+
+    if (isNearOverflow) {
+      ctx.fillStyle = "#fca5a5";
+      ctx.font = "700 11px Segoe UI, sans-serif";
+      ctx.fillText("OVERFLOW RISK!", x + 6, y + 16);
+    }
 
     // Label
     ctx.fillStyle = "#e6eef8";
