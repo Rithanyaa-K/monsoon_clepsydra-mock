@@ -41,18 +41,19 @@
     },
     {
       id: 2,
-      name: "Level 2: Monsoon Squall",
+      name: "Level 2: Twin Challenge",
       description:
-        "Periodic squalls surge the upper basin. Adjust your valves dynamically to keep the clepsydra at 75% (±4%) for 6 seconds without overflowing.",
+        "Two separate irrigation channels feed two collection vessels with different targets: Vessel A at 55% (±5%) and Vessel B at 80% (±5%). Hold both steady for 5 seconds!",
       baseRainRate: 20,
-      gustAmplitude: 12,
-      gustPeriod: 5.5,
-      targetPercent: 75,
-      tolerance: 4,
-      holdDuration: 6.0,
+      gustAmplitude: 10,
+      gustPeriod: 6.0,
+      targetPercent: 55,
+      targetPercentB: 80,
+      tolerance: 5,
+      holdDuration: 5.0,
       drainEfficiency: 0.9,
-      initialBasin: 50,
-      initialClepsydra: 20,
+      initialBasin: 20,
+      initialClepsydra: 15,
     },
     {
       id: 3,
@@ -205,7 +206,52 @@
     const rawRainInflow = Math.max(4, lvl.baseRainRate + gust);
     const rainInflow = state.mirrorSpillway ? rawRainInflow * 0.65 : rawRainInflow;
 
-    // Upper basin dynamics
+    // Upper basin / Vessel A dynamics
+    if (lvl.id === 2) {
+      // Twin Challenge: Intake Gate fills Vessel A (clepsydraLevel), Gate B fills Vessel B (basinLevel)
+      const flowA = state.intakeOpen * 26;
+      const flowB = state.drainOpen * 28;
+      state.clepsydraLevel = Math.max(0, state.clepsydraLevel + (flowA - 6) * dt * 0.45);
+      state.basinLevel = Math.max(0, state.basinLevel + (flowB - 7) * dt * 0.45);
+      if (state.clepsydraLevel >= 100 || state.basinLevel >= 100) {
+        state.clepsydraLevel = Math.min(100, state.clepsydraLevel);
+        state.basinLevel = Math.min(100, state.basinLevel);
+        state.running = false;
+        showOverlay(
+          "Vessel Overflowed!",
+          "One of the twin collection vessels overflowed. Balance both gates carefully.",
+          "Retry Level 2",
+          () => startLevel(1)
+        );
+        return;
+      }
+
+      const diffA = Math.abs(state.clepsydraLevel - lvl.targetPercent);
+      const diffB = Math.abs(state.basinLevel - lvl.targetPercentB);
+      if (diffA <= lvl.tolerance && diffB <= lvl.tolerance) {
+        state.stabilityTimer += dt;
+        state.score += 30 * dt;
+        if (state.stabilityTimer >= lvl.holdDuration) {
+          state.running = false;
+          state.unlockedLevel = Math.max(state.unlockedLevel, 3);
+          state.completedObjectives = Math.max(state.completedObjectives, 2);
+          state.score += 500;
+          updateHUD();
+          showOverlay(
+            "Level 2 Complete — Level 3 Unlocked!",
+            LEVELS[2].description,
+            "Start Level 3",
+            () => startLevel(2)
+          );
+          return;
+        }
+      } else {
+        state.stabilityTimer = Math.max(0, state.stabilityTimer - dt * 0.6);
+      }
+      updateHUD();
+      return;
+    }
+
     const intakeFlow = state.intakeOpen * 34 * (state.basinLevel > 2 ? 1 : 0.2);
     state.basinLevel += (rainInflow - intakeFlow) * dt * 0.45;
     state.basinLevel = Math.max(0, Math.min(100, state.basinLevel));
@@ -337,32 +383,39 @@
     // 5. Flowing water channels
     drawWaterChannels(lvl.id);
 
-    // 6. Water vessels (Level 1: 1 collection vessel; Levels 2-3: Upper Catchbasin + Clepsydra Vessel)
-    if (lvl.id > 1) {
-      const basinX = 120;
-      const basinY = 90;
-      const basinW = 200;
-      const basinH = 110;
-      drawVessel(basinX, basinY, basinW, basinH, state.basinLevel, "Upper Catchbasin", "#b8863b");
-      drawVesselMeter(basinX - 26, basinY, basinH, state.basinLevel, null, 0);
+    // 6. Water vessels
+    if (lvl.id === 2) {
+      // Twin Challenge: 2 separate collection vessels with different target levels
+      drawVessel(170, 240, 200, 220, state.clepsydraLevel, "Vessel A (Target 55%)", "#c49a45");
+      drawVesselMeter(144, 240, 220, state.clepsydraLevel, lvl.targetPercent, lvl.tolerance);
+
+      drawVessel(520, 240, 200, 220, state.basinLevel, "Vessel B (Target 80%)", "#c49a45");
+      drawVesselMeter(494, 240, 220, state.basinLevel, lvl.targetPercentB, lvl.tolerance);
+    } else {
+      if (lvl.id > 1) {
+        const basinX = 120;
+        const basinY = 90;
+        const basinW = 200;
+        const basinH = 110;
+        drawVessel(basinX, basinY, basinW, basinH, state.basinLevel, "Upper Catchbasin", "#b8863b");
+        drawVesselMeter(basinX - 26, basinY, basinH, state.basinLevel, null, 0);
+      }
+
+      const clepX = 370;
+      const clepY = 240;
+      const clepW = 230;
+      const clepH = 235;
+      drawVessel(
+        clepX,
+        clepY,
+        clepW,
+        clepH,
+        state.clepsydraLevel,
+        lvl.id === 1 ? "Collection Vessel" : "Clepsydra Vessel",
+        "#c49a45"
+      );
+      drawVesselMeter(clepX - 26, clepY, clepH, state.clepsydraLevel, lvl.targetPercent, lvl.tolerance);
     }
-
-    const clepX = 370;
-    const clepY = 240;
-    const clepW = 230;
-    const clepH = 235;
-    drawVessel(
-      clepX,
-      clepY,
-      clepW,
-      clepH,
-      state.clepsydraLevel,
-      lvl.id === 1 ? "Collection Vessel" : "Clepsydra Vessel",
-      "#c49a45"
-    );
-
-    // Target band on Clepsydra
-    drawVesselMeter(clepX - 26, clepY, clepH, state.clepsydraLevel, lvl.targetPercent, lvl.tolerance);
     const targetY = clepY + clepH - (lvl.targetPercent / 100) * clepH;
     const bandHalf = (lvl.tolerance / 100) * clepH;
 
@@ -547,6 +600,48 @@
   }
 
   function drawWaterChannels(levelId) {
+    if (levelId === 2) {
+      // Twin Challenge: 2 separate irrigation channels feeding Vessel A and Vessel B
+      ctx.strokeStyle = "#5c4a35";
+      ctx.lineWidth = 12;
+      ctx.lineJoin = "round";
+
+      // Channel A
+      ctx.beginPath();
+      ctx.moveTo(80, 178);
+      ctx.lineTo(270, 178);
+      ctx.lineTo(270, 240);
+      ctx.stroke();
+      if (state.intakeOpen > 0.02) {
+        ctx.strokeStyle = `rgba(56, 189, 248, ${0.4 + state.intakeOpen * 0.55})`;
+        ctx.lineWidth = 2 + state.intakeOpen * 5;
+        ctx.beginPath();
+        ctx.moveTo(80, 178);
+        ctx.lineTo(270, 178);
+        ctx.lineTo(270, 248);
+        ctx.stroke();
+      }
+
+      // Channel B
+      ctx.strokeStyle = "#5c4a35";
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(430, 178);
+      ctx.lineTo(620, 178);
+      ctx.lineTo(620, 240);
+      ctx.stroke();
+      if (state.drainOpen > 0.02) {
+        ctx.strokeStyle = `rgba(56, 189, 248, ${0.4 + state.drainOpen * 0.55})`;
+        ctx.lineWidth = 2 + state.drainOpen * 5;
+        ctx.beginPath();
+        ctx.moveTo(430, 178);
+        ctx.lineTo(620, 178);
+        ctx.lineTo(620, 248);
+        ctx.stroke();
+      }
+      return;
+    }
+
     // Stone-lined intake channel feeding the collection vessel
     ctx.strokeStyle = "#5c4a35";
     ctx.lineWidth = 14;
