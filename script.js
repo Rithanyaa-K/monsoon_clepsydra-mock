@@ -171,9 +171,13 @@
     state.basinLevel = Math.max(0, Math.min(100, state.basinLevel));
 
     // Clepsydra vessel dynamics
-    const actualIntake = state.basinLevel > 1 ? intakeFlow : 0;
-    const drainFlow = state.drainOpen * 32 * lvl.drainEfficiency * (state.clepsydraLevel > 1 ? 1 : 0);
-    state.clepsydraLevel += (actualIntake - drainFlow) * dt * 0.5;
+    const actualIntake = lvl.id === 1 ? intakeFlow : (state.basinLevel > 1 ? intakeFlow : 0);
+    const drainFlow =
+      lvl.id === 1
+        ? 0
+        : state.drainOpen * 32 * lvl.drainEfficiency * (state.clepsydraLevel > 1 ? 1 : 0);
+    const fillRate = lvl.id === 1 ? 0.32 : 0.5;
+    state.clepsydraLevel += (actualIntake - drainFlow) * dt * fillRate;
 
     // Overflow check
     if (state.clepsydraLevel >= 100) {
@@ -469,6 +473,27 @@
       ctx.lineTo(445, 178);
       ctx.lineTo(445, 248);
       ctx.stroke();
+
+      // Animated slow water-flow ripples along the channel
+      const startX = levelId === 1 ? 140 : 320;
+      const horizLen = 445 - startX;
+      const totalLen = horizLen + 70;
+      const flowSpeed = 35 + state.intakeOpen * 75;
+      ctx.fillStyle = "rgba(186, 230, 253, 0.85)";
+      for (let i = 0; i < 5; i++) {
+        const dist = ((state.elapsed * flowSpeed + i * (totalLen / 5)) % totalLen);
+        let px, py;
+        if (dist <= horizLen) {
+          px = startX + dist;
+          py = 178;
+        } else {
+          px = 445;
+          py = 178 + (dist - horizLen);
+        }
+        ctx.beginPath();
+        ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     if (levelId === 1) return;
