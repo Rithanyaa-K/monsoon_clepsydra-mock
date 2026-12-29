@@ -436,8 +436,13 @@
     ctx.fillText(`Target ${lvl.targetPercent}%`, clepX + clepW + 10, targetY + 4);
 
     // 7. Wooden sluice gates (visually respond to valve sliders & mouse drag)
-    drawSluiceGate(345, 162, state.intakeOpen, "Intake Gate", state.hoverTarget === "intake" || state.dragTarget === "intake");
-    drawSluiceGate(635, 442, state.drainOpen, "Drain Gate", state.hoverTarget === "drain" || state.dragTarget === "drain");
+    if (lvl.id === 2) {
+      drawSluiceGate(180, 162, state.intakeOpen, "Gate A [W/S]", state.hoverTarget === "intake" || state.dragTarget === "intake");
+      drawSluiceGate(530, 162, state.drainOpen, "Gate B [A/D]", state.hoverTarget === "drain" || state.dragTarget === "drain");
+    } else {
+      drawSluiceGate(345, 162, state.intakeOpen, "Intake Gate", state.hoverTarget === "intake" || state.dragTarget === "intake");
+      drawSluiceGate(635, 442, state.drainOpen, "Drain Gate", state.hoverTarget === "drain" || state.dragTarget === "drain");
+    }
 
     // 8. Mirror Switches & Water Meter Readout
     drawMirrorSwitch(720, 120, state.mirrorValve, "Mirror Valve [M]", state.hoverTarget === "mirrorValve");
@@ -945,8 +950,14 @@
   }
 
   function hitTest(pos) {
-    if (pos.x >= 320 && pos.x <= 370 && pos.y >= 128 && pos.y <= 192) return "intake";
-    if (pos.x >= 610 && pos.x <= 660 && pos.y >= 408 && pos.y <= 472) return "drain";
+    const lvl = LEVELS[state.levelIndex];
+    if (lvl.id === 2) {
+      if (pos.x >= 155 && pos.x <= 205 && pos.y >= 128 && pos.y <= 192) return "intake";
+      if (pos.x >= 505 && pos.x <= 555 && pos.y >= 128 && pos.y <= 192) return "drain";
+    } else {
+      if (pos.x >= 320 && pos.x <= 370 && pos.y >= 128 && pos.y <= 192) return "intake";
+      if (pos.x >= 610 && pos.x <= 660 && pos.y >= 408 && pos.y <= 472) return "drain";
+    }
     if (pos.x >= 720 && pos.x <= 870 && pos.y >= 120 && pos.y <= 158) return "mirrorValve";
     if (pos.x >= 720 && pos.x <= 870 && pos.y >= 180 && pos.y <= 218) return "mirrorSpillway";
     if (pos.x >= 610 && pos.x <= 740 && pos.y >= 240 && pos.y <= 284) return "waterMeter";
