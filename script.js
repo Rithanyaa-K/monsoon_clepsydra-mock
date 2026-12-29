@@ -125,6 +125,11 @@
     state.stabilityTimer = 0;
     state.elapsed = 0;
     state.paused = false;
+    state.mirrorValve = false;
+    state.mirrorSpillway = false;
+    state.spillwayOpen = 0.25;
+    setIntake(0.6);
+    setDrain(0.0);
     btnPause.textContent = "Pause";
     updateHUD();
   }
