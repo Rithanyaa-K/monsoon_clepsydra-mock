@@ -79,7 +79,13 @@
     stabilityTimer: 0,
     elapsed: 0,
     raindrops: [],
+    splashes: [],
     lastTime: 0,
+    mirrorValve: false,
+    mirrorSpillway: false,
+    showMeterDetails: true,
+    dragTarget: null,
+    hoverTarget: null,
   };
 
   function initRain() {
@@ -143,7 +149,8 @@
 
     // Monsoon rain intensity with periodic gusts
     const gust = Math.sin((state.elapsed * Math.PI * 2) / lvl.gustPeriod) * lvl.gustAmplitude;
-    const rainInflow = Math.max(4, lvl.baseRainRate + gust);
+    const rawRainInflow = Math.max(4, lvl.baseRainRate + gust);
+    const rainInflow = state.mirrorSpillway ? rawRainInflow * 0.65 : rawRainInflow;
 
     // Upper basin dynamics
     const intakeFlow = state.intakeOpen * 34 * (state.basinLevel > 2 ? 1 : 0.2);
@@ -287,11 +294,16 @@
     ctx.font = "600 12px Segoe UI, sans-serif";
     ctx.fillText(`Target ${lvl.targetPercent}%`, clepX + clepW + 10, targetY + 4);
 
-    // 7. Wooden sluice gates (visually respond to valve sliders)
-    drawSluiceGate(345, 162, state.intakeOpen, "Intake Gate");
-    drawSluiceGate(635, 442, state.drainOpen, "Drain Gate");
+    // 7. Wooden sluice gates (visually respond to valve sliders & mouse drag)
+    drawSluiceGate(345, 162, state.intakeOpen, "Intake Gate", state.hoverTarget === "intake" || state.dragTarget === "intake");
+    drawSluiceGate(635, 442, state.drainOpen, "Drain Gate", state.hoverTarget === "drain" || state.dragTarget === "drain");
 
-    // 8. Foreground rain & water splashes
+    // 8. Mirror Switches & Water Meter Readout
+    drawMirrorSwitch(720, 120, state.mirrorValve, "Mirror Valve [M]", state.hoverTarget === "mirrorValve");
+    drawMirrorSwitch(720, 180, state.mirrorSpillway, "Spillway Mirror [N]", state.hoverTarget === "mirrorSpillway");
+    drawWaterMeterBadge(370, 240, 230);
+
+    // 9. Foreground rain & water splashes
     drawRainLayer(1, "rgba(125, 211, 252, 0.38)");
     drawSplashes();
   }
@@ -447,7 +459,14 @@
     }
   }
 
-  function drawSluiceGate(x, y, openAmount, label) {
+  function drawSluiceGate(x, y, openAmount, label, active) {
+    // Hover / drag halo
+    if (active) {
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x - 20, y - 34, 40, 56);
+    }
+
     // Wooden posts
     ctx.fillStyle = "#6b4423";
     ctx.fillRect(x - 10, y - 18, 6, 36);
@@ -456,12 +475,48 @@
 
     // Movable wooden gate board (raises as openAmount increases)
     const lift = openAmount * 18;
-    ctx.fillStyle = "#925e33";
+    ctx.fillStyle = active ? "#b5763f" : "#925e33";
     ctx.fillRect(x - 5, y - 8 - lift, 10, 24);
 
     ctx.fillStyle = "#e2e8f0";
     ctx.font = "600 11px Segoe UI, sans-serif";
     ctx.fillText(label, x - 26, y - 28);
+  }
+
+  function drawMirrorSwitch(x, y, isOn, label, hovered) {
+    ctx.fillStyle = hovered ? "rgba(30, 58, 95, 0.9)" : "rgba(15, 28, 46, 0.85)";
+    ctx.strokeStyle = isOn ? "#34d399" : "#c49a45";
+    ctx.lineWidth = hovered ? 2.5 : 1.5;
+    ctx.fillRect(x, y, 150, 38);
+    ctx.strokeRect(x, y, 150, 38);
+
+    // Reflective mirror indicator
+    ctx.fillStyle = isOn ? "#34d399" : "#475569";
+    ctx.beginPath();
+    ctx.arc(x + 20, y + 19, 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#e6eef8";
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    ctx.fillText(label, x + 36, y + 23);
+  }
+
+  function drawWaterMeterBadge(clepX, clepY, clepW) {
+    if (!state.showMeterDetails) return;
+    const netFlow = (state.intakeOpen * 34 - state.drainOpen * 32).toFixed(1);
+    const sign = Number(netFlow) >= 0 ? "+" : "";
+    ctx.fillStyle = "rgba(11, 22, 38, 0.82)";
+    ctx.fillRect(clepX + clepW + 10, clepY, 130, 44);
+    ctx.strokeStyle = "rgba(196, 154, 69, 0.6)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(clepX + clepW + 10, clepY, 130, 44);
+
+    ctx.fillStyle = "#93a7c2";
+    ctx.font = "600 10px Segoe UI, sans-serif";
+    ctx.fillText("WATER METER", clepX + clepW + 18, clepY + 15);
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.fillText(`Net: ${sign}${netFlow} L/s`, clepX + clepW + 18, clepY + 33);
   }
 
   function drawRainLayer(layer, color) {
@@ -526,15 +581,116 @@
     requestAnimationFrame(loop);
   }
 
+  function setIntake(val) {
+    state.intakeOpen = Math.max(0, Math.min(1, val));
+    const pct = Math.round(state.intakeOpen * 100);
+    intakeSlider.value = pct;
+    intakeVal.textContent = `${pct}%`;
+    if (state.mirrorValve) {
+      setDrain(1 - state.intakeOpen, true);
+    }
+  }
+
+  function setDrain(val, fromMirror = false) {
+    state.drainOpen = Math.max(0, Math.min(1, val));
+    const pct = Math.round(state.drainOpen * 100);
+    drainSlider.value = pct;
+    drainVal.textContent = `${pct}%`;
+    if (!fromMirror && state.mirrorValve) {
+      state.intakeOpen = Math.max(0, Math.min(1, 1 - state.drainOpen));
+      const iPct = Math.round(state.intakeOpen * 100);
+      intakeSlider.value = iPct;
+      intakeVal.textContent = `${iPct}%`;
+    }
+  }
+
+  function getCanvasPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * canvas.width,
+      y: ((e.clientY - rect.top) / rect.height) * canvas.height,
+    };
+  }
+
+  function hitTest(pos) {
+    if (pos.x >= 320 && pos.x <= 370 && pos.y >= 128 && pos.y <= 192) return "intake";
+    if (pos.x >= 610 && pos.x <= 660 && pos.y >= 408 && pos.y <= 472) return "drain";
+    if (pos.x >= 720 && pos.x <= 870 && pos.y >= 120 && pos.y <= 158) return "mirrorValve";
+    if (pos.x >= 720 && pos.x <= 870 && pos.y >= 180 && pos.y <= 218) return "mirrorSpillway";
+    if (pos.x >= 610 && pos.x <= 740 && pos.y >= 240 && pos.y <= 284) return "waterMeter";
+    return null;
+  }
+
+  canvas.addEventListener("mousedown", (e) => {
+    const pos = getCanvasPos(e);
+    const hit = hitTest(pos);
+    if (hit === "intake" || hit === "drain") {
+      state.dragTarget = hit;
+    } else if (hit === "mirrorValve") {
+      state.mirrorValve = !state.mirrorValve;
+      if (state.mirrorValve) setDrain(1 - state.intakeOpen, true);
+    } else if (hit === "mirrorSpillway") {
+      state.mirrorSpillway = !state.mirrorSpillway;
+    } else if (hit === "waterMeter") {
+      state.showMeterDetails = !state.showMeterDetails;
+    }
+  });
+
+  canvas.addEventListener("mousemove", (e) => {
+    const pos = getCanvasPos(e);
+    if (state.dragTarget === "intake") {
+      setIntake((185 - pos.y) / 50);
+      return;
+    }
+    if (state.dragTarget === "drain") {
+      setDrain((465 - pos.y) / 50);
+      return;
+    }
+    state.hoverTarget = hitTest(pos);
+    canvas.style.cursor = state.hoverTarget ? "pointer" : "default";
+  });
+
+  window.addEventListener("mouseup", () => {
+    state.dragTarget = null;
+  });
+
+  window.addEventListener("keydown", (e) => {
+    const step = 0.05;
+    if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+      e.preventDefault();
+      setIntake(state.intakeOpen + step);
+    } else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") {
+      e.preventDefault();
+      setIntake(state.intakeOpen - step);
+    } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+      e.preventDefault();
+      setDrain(state.drainOpen + step);
+    } else if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+      e.preventDefault();
+      setDrain(state.drainOpen - step);
+    } else if (e.key === "m" || e.key === "M") {
+      state.mirrorValve = !state.mirrorValve;
+      if (state.mirrorValve) setDrain(1 - state.intakeOpen, true);
+    } else if (e.key === "n" || e.key === "N") {
+      state.mirrorSpillway = !state.mirrorSpillway;
+    } else if (e.key === " " || e.key === "p" || e.key === "P") {
+      if (state.running) {
+        e.preventDefault();
+        state.paused = !state.paused;
+        btnPause.textContent = state.paused ? "Resume" : "Pause";
+      }
+    } else if (e.key === "r" || e.key === "R") {
+      startLevel(state.levelIndex);
+    }
+  });
+
   // Event listeners
   intakeSlider.addEventListener("input", (e) => {
-    state.intakeOpen = Number(e.target.value) / 100;
-    intakeVal.textContent = `${e.target.value}%`;
+    setIntake(Number(e.target.value) / 100);
   });
 
   drainSlider.addEventListener("input", (e) => {
-    state.drainOpen = Number(e.target.value) / 100;
-    drainVal.textContent = `${e.target.value}%`;
+    setDrain(Number(e.target.value) / 100);
   });
 
   btnPause.addEventListener("click", () => {
