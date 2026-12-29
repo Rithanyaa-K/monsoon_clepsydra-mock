@@ -80,6 +80,7 @@
     clepsydraLevel: 15, // 0..100
     intakeOpen: 0.5, // 0..1
     drainOpen: 0.2, // 0..1
+    spillwayOpen: 0.25, // 0..1 (3rd gate for Level 3)
     stabilityTimer: 0,
     elapsed: 0,
     score: 0,
@@ -209,7 +210,8 @@
     const gust = Math.sin((state.elapsed * Math.PI * 2) / lvl.gustPeriod) * lvl.gustAmplitude;
     const monsoonRamp = Math.min(18, state.elapsed * 0.45);
     const rawRainInflow = Math.max(4, lvl.baseRainRate + monsoonRamp + gust);
-    const rainInflow = state.mirrorSpillway ? rawRainInflow * 0.65 : rawRainInflow;
+    const spillwayFactor = lvl.id === 3 ? 1 - state.spillwayOpen * 0.45 : state.mirrorSpillway ? 0.65 : 1;
+    const rainInflow = rawRainInflow * spillwayFactor;
 
     // Upper basin / Vessel A dynamics
     if (lvl.id === 2) {
@@ -453,7 +455,7 @@
       drawSluiceGate(345, 162, state.intakeOpen, "Intake Gate", state.hoverTarget === "intake" || state.dragTarget === "intake");
       drawSluiceGate(635, 442, state.drainOpen, "Drain Gate", state.hoverTarget === "drain" || state.dragTarget === "drain");
       if (lvl.id === 3) {
-        drawSluiceGate(670, 250, state.mirrorSpillway ? 0.9 : 0.1, "Spillway Gate", false);
+        drawSluiceGate(670, 250, state.spillwayOpen, "Spillway [Q/E]", state.hoverTarget === "spillway" || state.dragTarget === "spillway");
       }
     }
 
@@ -1028,6 +1030,7 @@
     } else {
       if (pos.x >= 320 && pos.x <= 370 && pos.y >= 128 && pos.y <= 192) return "intake";
       if (pos.x >= 610 && pos.x <= 660 && pos.y >= 408 && pos.y <= 472) return "drain";
+      if (lvl.id === 3 && pos.x >= 645 && pos.x <= 695 && pos.y >= 216 && pos.y <= 280) return "spillway";
     }
     if (pos.x >= 720 && pos.x <= 870 && pos.y >= 120 && pos.y <= 158) return "mirrorValve";
     if (pos.x >= 720 && pos.x <= 870 && pos.y >= 180 && pos.y <= 218) return "mirrorSpillway";
@@ -1038,7 +1041,7 @@
   canvas.addEventListener("mousedown", (e) => {
     const pos = getCanvasPos(e);
     const hit = hitTest(pos);
-    if (hit === "intake" || hit === "drain") {
+    if (hit === "intake" || hit === "drain" || hit === "spillway") {
       state.dragTarget = hit;
     } else if (hit === "mirrorValve") {
       state.mirrorValve = !state.mirrorValve;
@@ -1060,6 +1063,10 @@
     }
     if (state.dragTarget === "drain") {
       setDrain((465 - pos.y) / 50);
+      return;
+    }
+    if (state.dragTarget === "spillway") {
+      state.spillwayOpen = Math.max(0, Math.min(1, (275 - pos.y) / 50));
       return;
     }
     state.hoverTarget = hitTest(pos);
@@ -1099,6 +1106,10 @@
       }
     } else if (e.key === "r" || e.key === "R") {
       startLevel(state.levelIndex);
+    } else if (e.key === "e" || e.key === "E") {
+      state.spillwayOpen = Math.min(1, state.spillwayOpen + step);
+    } else if (e.key === "q" || e.key === "Q") {
+      state.spillwayOpen = Math.max(0, state.spillwayOpen - step);
     }
   });
 
